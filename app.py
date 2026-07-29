@@ -1,41 +1,30 @@
 from flask import Flask, render_template, request
 from openai import OpenAI
-import os
 import re
 
-# Initialize Flask app
-flask_app = Flask(__name__)
-
-# Configure Grok (xAI)
 client = OpenAI(
     api_key="",
     base_url="https://api.groq.com/openai/v1"
 )
 
-@flask_app.route('/', methods=['GET'])
+flask_app = Flask(__name__)
+
+@flask_app.route('/')
 def index():
     return render_template("index.html")
 
 @flask_app.route('/travel', methods=['POST'])
 def generate_itinerary():
     destination = request.form['destination']
-    days = int(request.form['days'])
+    days = request.form['days']
     interests = request.form['interests']
 
     prompt = f"""
     Create a detailed travel roadmap for a trip to {destination} for {days} days.
+    The user is interested in: {interests}.
 
-    User interests:
-    {interests}
-
-    Requirements:
-    - Create a day-by-day itinerary.
-    - Return the result as an HTML table.
-    - Use Bootstrap classes such as:
-      table table-striped table-hover table-bordered
-    - Include Morning, Afternoon, and Evening activities.
-    - Make the itinerary modern, practical, and visually appealing.
-    - Return ONLY HTML code.
+    Present the itinerary in a day-by-day HTML table.
+    Use Bootstrap classes like table and table-striped.
     """
 
     try:
@@ -43,29 +32,21 @@ def generate_itinerary():
             model="llama-3.3-70b-versatile",
             messages=[
                 {
-                    "role": "system",
-                    "content": "You are a professional travel planner."
-                },
-                {
                     "role": "user",
                     "content": prompt
                 }
-            ],
-            temperature=0.7
+            ]
         )
 
-        resp = response.choices[0].message.content.strip()
-
-        # Remove markdown code blocks if present
-        resp = re.sub(r"^```html\s*", "", resp, flags=re.IGNORECASE)
-        resp = re.sub(r"^```\s*", "", resp)
-        resp = re.sub(r"\s*```$", "", resp)
-
-        return render_template("result.html", roadmap=resp)
+        resp = response.choices[0].message.content
 
     except Exception as e:
-        return f"Error generating itinerary: {str(e)}", 500
+        return f"Groq Error: {e}"
 
+    resp = re.sub(r"^```html", "", resp, flags=re.IGNORECASE)
+    resp = re.sub(r"```$", "", resp).strip()
 
-if __name__ == '__main__':
+    return render_template("result.html", roadmap=resp)
+
+if __name__ == "__main__":
     flask_app.run(debug=True)
